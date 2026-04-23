@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Heat Stress Index Prediction Tool</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg1: #0f0c29; --bg2: #302b63; --bg3: #24243e;
+    --card: rgba(255,255,255,0.07); --card-border: rgba(255,255,255,0.12);
+    --text: #f0f0f0; --text-muted: rgba(255,255,255,0.55);
+    --input-bg: rgba(255,255,255,0.09); --input-border: rgba(255,255,255,0.18);
+    --shadow: 0 8px 32px rgba(0,0,0,0.45);
+    --radius: 16px; --radius-sm: 10px;
+    --safe: #22c55e; --caution: #facc15; --extreme-caution: #f97316;
+    --danger: #ef4444; --extreme-danger: #7c3aed;
+    --transition: all 0.35s cubic-bezier(.4,0,.2,1);
+  }
+  [data-theme="light"] {
+    --bg1: #e0f2fe; --bg2: #bae6fd; --bg3: #f0f9ff;
+    --card: rgba(255,255,255,0.75); --card-border: rgba(0,0,0,0.10);
+    --text: #0f172a; --text-muted: #475569;
+    --input-bg: rgba(255,255,255,0.9); --input-border: #cbd5e1;
+    --shadow: 0 8px 32px rgba(0,0,0,0.12);
+  }
+
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: linear-gradient(135deg, var(--bg1) 0%, var(--bg2) 50%, var(--bg3) 100%);
+    min-height: 100vh; color: var(--text);
+    transition: var(--transition); padding-bottom: 2rem;
+  }
+
+  /* ── Header ── */
+  header {
+    text-align: center; padding: 3rem 1.5rem 2rem;
+    position: relative;
+  }
+  header h1 {
+    font-size: clamp(1.6rem, 5vw, 2.6rem); font-weight: 800;
+    background: linear-gradient(135deg, #60a5fa, #a78bfa, #f472b6);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text; margin-bottom: .5rem; letter-spacing: -.02em;
+  }
+  header p { color: var(--text-muted); font-size: .95rem; max-width: 500px; margin: 0 auto; }
+
+  /* ── Dark-mode toggle ── */
+  #themeBtn {
+    position: fixed; top: 1.25rem; right: 1.25rem; z-index: 100;
+    width: 46px; height: 46px; border-radius: 50%;
+    border: 1.5px solid var(--card-border);
+    background: var(--card); backdrop-filter: blur(12px);
+    cursor: pointer; font-size: 1.2rem;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: var(--shadow); transition: var(--transition);
+    color: var(--text);
+  }
+  #themeBtn:hover { transform: scale(1.1); }
+
+  /* ── Main wrapper ── */
+  main { max-width: 820px; margin: 0 auto; padding: 0 1.25rem; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--card); border: 1px solid var(--card-border);
+    border-radius: var(--radius); padding: 1.75rem 2rem;
+    box-shadow: var(--shadow); backdrop-filter: blur(14px);
+    transition: var(--transition); margin-bottom: 1.5rem;
+  }
+  .card:hover { border-color: rgba(255,255,255,0.25); transform: translateY(-2px); }
+  [data-theme="light"] .card:hover { border-color: rgba(0,0,0,0.18); }
+
+  .card-title {
+    font-size: 1rem; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--text-muted);
+    margin-bottom: 1.25rem; display: flex; align-items: center; gap: .5rem;
+  }
+
+  /* ── Inputs ── */
+  .input-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+  @media(max-width:520px){ .input-grid { grid-template-columns: 1fr; } }
+
+  .field label {
+    display: block; font-size: .8rem; font-weight: 600;
+    color: var(--text-muted); margin-bottom: .45rem; text-transform: uppercase; letter-spacing: .07em;
+  }
+  .field .input-wrap { position: relative; }
+  .field .unit {
+    position: absolute; right: 1rem; top: 50%; transform: translateY(-50%);
+    font-size: .85rem; color: var(--text-muted); pointer-events: none;
+  }
+  .field input[type="number"] {
+    width: 100%; padding: .85rem 3rem .85rem 1rem;
+    background: var(--input-bg); border: 1.5px solid var(--input-border);
+    border-radius: var(--radius-sm); color: var(--text); font-size: 1.05rem;
+    outline: none; transition: var(--transition); -moz-appearance: textfield;
+  }
+  .field input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .field input[type="number"]:focus { border-color: #818cf8; box-shadow: 0 0 0 3px rgba(129,140,248,.22); }
+
+  /* ── Inline warning ── */
+  .field-warn {
+    font-size: .78rem; margin-top: .4rem; padding: .4rem .75rem;
+    border-radius: 6px; display: none; font-weight: 500;
+  }
+  .field-warn.show { display: block; }
+  .field-warn.error { background: rgba(239,68,68,.18); color: #fca5a5; border-left: 3px solid #ef4444; }
+  .field-warn.warning { background: rgba(250,204,21,.15); color: #fde047; border-left: 3px solid #facc15; }
+  [data-theme="light"] .field-warn.error { background: #fee2e2; color: #991b1b; }
+  [data-theme="light"] .field-warn.warning { background: #fef9c3; color: #713f12; }
+
+  /* ── Buttons ── */
+  .btn-row { display: flex; gap: 1rem; margin-top: 1.5rem; }
+  @media(max-width:400px){ .btn-row { flex-direction: column; } }
+
+  .btn {
+    flex: 1; padding: .9rem 1.5rem; border: none; border-radius: var(--radius-sm);
+    font-size: 1rem; font-weight: 700; cursor: pointer;
+    transition: var(--transition); letter-spacing: .03em;
+    display: flex; align-items: center; justify-content: center; gap: .5rem;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #6366f1, #8b5cf6, #a855f7);
+    color: #fff; box-shadow: 0 4px 20px rgba(139,92,246,.35);
+  }
+  .btn-primary:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 8px 28px rgba(139,92,246,.45); }
+  .btn-primary:active { transform: scale(.97); }
+  .btn-reset {
+    background: rgba(255,255,255,.08); color: var(--text);
+    border: 1.5px solid var(--card-border);
+  }
+  .btn-reset:hover { background: rgba(255,255,255,.15); }
+  [data-theme="light"] .btn-reset { background: rgba(0,0,0,.06); }
+  [data-theme="light"] .btn-reset:hover { background: rgba(0,0,0,.11); }
+
+  /* ── Loading spinner ── */
+  #loadingOverlay {
+    display: none; flex-direction: column; align-items: center;
+    justify-content: center; gap: 1rem; padding: 2rem;
+  }
+  #loadingOverlay.show { display: flex; }
+  .spinner {
+    width: 48px; height: 48px; border: 4px solid rgba(255,255,255,.15);
+    border-top-color: #818cf8; border-radius: 50%;
+    animation: spin .75s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Result section ── */
+  #resultSection { display: none; animation: fadeUp .5s ease forwards; }
+  #resultSection.show { display: block; }
+  @keyframes fadeUp { from { opacity:0; transform:translateY(18px); } to { opacity:1; transform:translateY(0); } }
+
+  /* ── Heat index display ── */
+  .hi-display {
+    text-align: center; padding: 2rem 1rem;
+    border-radius: var(--radius); margin-bottom: 1.25rem;
+    transition: var(--transition);
+  }
+  .hi-icon { font-size: 3.5rem; margin-bottom: .5rem; display: block; animation: bounce 1.5s infinite; }
+  @keyframes bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+  .hi-value { font-size: clamp(2.8rem,10vw,5rem); font-weight: 900; line-height: 1; }
+  .hi-label { font-size: .9rem; opacity: .8; margin-top: .3rem; }
+  .hi-category {
+    font-size: clamp(1.1rem,4vw,1.7rem); font-weight: 800;
+    margin-top: .75rem; letter-spacing: .02em;
+  }
+
+  /* ── Progress bar ── */
+  .progress-wrap { margin: 1.25rem 0; }
+  .progress-label { font-size: .8rem; color: var(--text-muted); margin-bottom: .4rem; display: flex; justify-content: space-between; }
+  .progress-track {
+    height: 12px; background: rgba(255,255,255,.1);
+    border-radius: 99px; overflow: hidden;
+  }
+  [data-theme="light"] .progress-track { background: rgba(0,0,0,.1); }
+  .progress-fill {
+    height: 100%; border-radius: 99px; width: 0%;
+    transition: width 1.2s cubic-bezier(.4,0,.2,1);
+  }
+  .progress-ticks {
+    display: flex; justify-content: space-between;
+    font-size: .7rem; color: var(--text-muted); margin-top: .3rem;
+  }
+
+  /* ── Info grid ── */
+  .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.25rem; }
+  @media(max-width:520px){ .info-grid { grid-template-columns: 1fr; } }
+  .info-chip {
+    padding: 1rem 1.25rem; border-radius: var(--radius-sm);
+    background: rgba(255,255,255,.06); border: 1px solid var(--card-border);
+    transition: var(--transition);
+  }
+  [data-theme="light"] .info-chip { background: rgba(0,0,0,.04); }
+  .info-chip:hover { border-color: rgba(255,255,255,.25); }
+  .info-chip .chip-label { font-size: .75rem; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); margin-bottom: .35rem; }
+  .info-chip .chip-value { font-size: 1.05rem; font-weight: 700; }
+
+  /* ── Warning card ── */
+  .warn-card {
+    border-radius: var(--radius-sm); padding: 1rem 1.25rem;
+    margin-bottom: 1rem; border-left: 4px solid;
+    display: none;
+  }
+  .warn-card.show { display: block; animation: fadeUp .4s ease; }
+  .warn-card.cold { background: rgba(59,130,246,.15); border-color: #3b82f6; }
+  .warn-card.heat-stroke { background: rgba(239,68,68,.15); border-color: #ef4444; }
+  .warn-card-title { font-weight: 700; margin-bottom: .3rem; display: flex; align-items: center; gap: .5rem; }
+  .warn-card-body { font-size: .9rem; color: var(--text-muted); }
+  [data-theme="light"] .warn-card.cold { background: #dbeafe; border-color: #1d4ed8; }
+  [data-theme="light"] .warn-card.cold .warn-card-body { color: #1e3a5f; }
+  [data-theme="light"] .warn-card.heat-stroke { background: #fee2e2; border-color: #dc2626; }
+  [data-theme="light"] .warn-card.heat-stroke .warn-card-body { color: #7f1d1d; }
+
+  /* ── Health warning ── */
+  .health-warning {
+    border-radius: var(--radius-sm); padding: 1.25rem 1.5rem;
+    margin-bottom: 1.25rem; border: 1px solid transparent;
+  }
+  .hw-title { font-weight: 700; font-size: 1rem; margin-bottom: .5rem; display: flex; align-items: center; gap: .5rem; }
+  .hw-body { font-size: .9rem; line-height: 1.65; }
+
+  /* ── Tips grid ── */
+  .tips-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .85rem; }
+  .tip-item {
+    display: flex; align-items: flex-start; gap: .65rem;
+    padding: .85rem 1rem; border-radius: var(--radius-sm);
+    background: rgba(255,255,255,.05); border: 1px solid var(--card-border);
+    font-size: .88rem; line-height: 1.5; transition: var(--transition);
+  }
+  [data-theme="light"] .tip-item { background: rgba(0,0,0,.03); }
+  .tip-item:hover { background: rgba(255,255,255,.1); transform: translateY(-2px); }
+  [data-theme="light"] .tip-item:hover { background: rgba(0,0,0,.07); }
+  .tip-icon { font-size: 1.2rem; flex-shrink: 0; }
+
+  /* ── Recommended actions ── */
+  .action-list { list-style: none; display: flex; flex-direction: column; gap: .7rem; }
+  .action-list li {
+    display: flex; align-items: flex-start; gap: .75rem;
+    padding: .85rem 1rem; border-radius: var(--radius-sm);
+    background: rgba(255,255,255,.05); border: 1px solid var(--card-border);
+    font-size: .9rem; transition: var(--transition);
+  }
+  [data-theme="light"] .action-list li { background: rgba(0,0,0,.03); }
+  .action-list li:hover { border-color: rgba(255,255,255,.22); }
+  .action-num {
+    width: 26px; height: 26px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: .75rem; font-weight: 800; flex-shrink: 0;
+    background: linear-gradient(135deg, #6366f1, #a855f7); color: #fff;
+  }
+
+  /* ── Color indicator dot ── */
+  .live-dot {
+    width: 12px; height: 12px; border-radius: 50%;
+    display: inline-block; margin-right: .4rem;
+    box-shadow: 0 0 8px 2px currentColor; animation: pulse-dot 1.5s infinite;
+  }
+  @keyframes pulse-dot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.6;transform:scale(1.3)} }
+
+  /* ── Footer ── */
+  footer {
+    text-align: center; padding: 2rem 1rem; margin-top: .5rem;
+    font-size: .82rem; color: var(--text-muted); border-top: 1px solid var(--card-border);
+  }
+  footer strong { color: var(--text); }
+
+  /* ── Popup alert ── */
+  .popup-alert {
+    position: fixed; top: 1.5rem; left: 50%; transform: translateX(-50%) translateY(-120%);
+    background: #1e1b4b; color: #fff; padding: .9rem 1.5rem;
+    border-radius: var(--radius-sm); box-shadow: 0 12px 40px rgba(0,0,0,.5);
+    font-size: .9rem; font-weight: 600; z-index: 9999;
+    transition: transform .4s cubic-bezier(.4,0,.2,1);
+    display: flex; align-items: center; gap: .6rem; max-width: 92vw;
+    border-left: 4px solid #ef4444;
+  }
+  [data-theme="light"] .popup-alert { background: #fff; color: #1e1b4b; box-shadow: 0 12px 40px rgba(0,0,0,.2); }
+  .popup-alert.show { transform: translateX(-50%) translateY(0); }
+
+  /* ── Responsive tweaks ── */
+  @media(max-width:600px){
+    .card { padding: 1.25rem 1.1rem; }
+    .hi-display { padding: 1.5rem .75rem; }
+  }
+</style>
+</head>
+<body data-theme="dark">
+
+<!-- Dark/Light toggle -->
+<button id="themeBtn" aria-label="Toggle theme" onclick="toggleTheme()">🌙</button>
+
+<!-- Popup alert -->
+<div class="popup-alert" id="popupAlert">
+  <span id="popupIcon">⚠️</span>
+  <span id="popupText">Invalid input</span>
+</div>
+
+<header>
+  <h1>🌡️ Heat Stress Index Prediction Tool</h1>
+  <p>Calculate real-time heat stress risk, health warnings, and personalised safety guidance based on temperature and humidity.</p>
+</header>
+
+<main>
+
+  <!-- Input Card -->
+  <div class="card">
+    <div class="card-title">🔢 Environmental Parameters</div>
+
+    <div class="input-grid">
+      <div class="field">
+        <label for="tempInput">Temperature</label>
+        <div class="input-wrap">
+          <input type="number" id="tempInput" placeholder="e.g. 35" min="-100" max="100" step="0.1" oninput="validateInputs()" />
+          <span class="unit">°C</span>
+        </div>
+        <div class="field-warn" id="tempWarn"></div>
+      </div>
+      <div class="field">
+        <label for="humInput">Relative Humidity</label>
+        <div class="input-wrap">
+          <input type="number" id="humInput" placeholder="e.g. 60" min="0" max="100" step="1" oninput="validateInputs()" />
+          <span class="unit">%</span>
+        </div>
+        <div class="field-warn" id="humWarn"></div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" id="calcBtn" onclick="calculate()">
+        ⚡ Calculate Heat Index
+      </button>
+      <button class="btn btn-reset" onclick="resetAll()">
+        ↺ Reset
+      </button>
+    </div>
+  </div>
+
+  <!-- Loading animation -->
+  <div id="loadingOverlay">
+    <div class="spinner"></div>
+    <p style="color:var(--text-muted);font-size:.9rem;">Analysing heat stress levels…</p>
+  </div>
+
+  <!-- Results -->
+  <div id="resultSection">
+
+    <!-- Heat index display + progress -->
+    <div class="card">
+      <div class="hi-display" id="hiDisplay">
+        <span class="hi-icon" id="hiIcon">🌡️</span>
+        <div class="hi-value" id="hiValue">—</div>
+        <div class="hi-label">Apparent Temperature (Heat Index)</div>
+        <div class="hi-category" id="hiCategory">—</div>
+      </div>
+
+      <!-- Live dot + label -->
+      <div style="text-align:center;margin-bottom:1rem;font-size:.85rem;color:var(--text-muted);">
+        <span class="live-dot" id="liveDot" style="color:#22c55e;"></span>
+        Risk Level Indicator — Live
+      </div>
+
+      <!-- Progress bar -->
+      <div class="progress-wrap">
+        <div class="progress-label">
+          <span>Risk Scale</span>
+          <span id="progressPct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="progress-ticks">
+          <span>Safe</span><span>Caution</span><span>Ext.Caution</span><span>Danger</span><span>Extreme</span>
+        </div>
+      </div>
+
+      <!-- Info chips -->
+      <div class="info-grid">
+        <div class="info-chip">
+          <div class="chip-label">🌡️ Air Temperature</div>
+          <div class="chip-value" id="chipTemp">—</div>
+        </div>
+        <div class="info-chip">
+          <div class="chip-label">💧 Humidity</div>
+          <div class="chip-value" id="chipHum">—</div>
+        </div>
+        <div class="info-chip">
+          <div class="chip-label">🔥 Heat Index</div>
+          <div class="chip-value" id="chipHI">—</div>
+        </div>
+        <div class="info-chip">
+          <div class="chip-label">📊 Risk Category</div>
+          <div class="chip-value" id="chipCat">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Special alert cards -->
+    <div class="warn-card cold" id="coldCard">
+      <div class="warn-card-title">🥶 Cold Weather Alert</div>
+      <div class="warn-card-body">Temperature is below 5 °C. Risk of hypothermia and frostbite. Wear layered insulated clothing, limit outdoor exposure, and keep dry. Seek warm shelter immediately if feeling numbness or extreme fatigue.</div>
+    </div>
+    <div class="warn-card heat-stroke" id="heatStrokeCard">
+      <div class="warn-card-title">🚨 Heat Stroke Warning</div>
+      <div class="warn-card-body">Temperature exceeds 45 °C. Extreme danger of heat stroke, organ failure, and death. Evacuate to air-conditioned spaces immediately, call emergency services if symptoms appear (confusion, loss of consciousness, no sweating).</div>
+    </div>
+
+    <!-- Health warning -->
+    <div class="card">
+      <div class="card-title">🏥 Health Warning</div>
+      <div class="health-warning" id="healthWarning">
+        <div class="hw-title" id="hwTitle"></div>
+        <div class="hw-body" id="hwBody"></div>
+      </div>
+    </div>
+
+    <!-- Recommended Actions -->
+    <div class="card">
+      <div class="card-title">✅ Recommended Actions</div>
+      <ul class="action-list" id="actionList"></ul>
+    </div>
+
+    <!-- Safety Tips -->
+    <div class="card">
+      <div class="card-title">🛡️ General Safety Tips</div>
+      <div class="tips-grid">
+        <div class="tip-item"><span class="tip-icon">💧</span><span>Drink 250 ml of water every 20 minutes — more if sweating heavily.</span></div>
+        <div class="tip-item"><span class="tip-icon">🕶️</span><span>Avoid direct sunlight between 10 am and 4 pm when UV is strongest.</span></div>
+        <div class="tip-item"><span class="tip-icon">👕</span><span>Wear light-coloured, loose, breathable clothing to reflect heat.</span></div>
+        <div class="tip-item"><span class="tip-icon">❄️</span><span>Take regular breaks in cool or shaded areas every 20–30 minutes.</span></div>
+        <div class="tip-item"><span class="tip-icon">🧴</span><span>Apply SPF 30+ sunscreen and reapply every two hours outdoors.</span></div>
+        <div class="tip-item"><span class="tip-icon">🏋️</span><span>Postpone heavy exercise or physical work during peak heat hours.</span></div>
+        <div class="tip-item"><span class="tip-icon">🚗</span><span>Never leave children, elderly, or pets inside a parked vehicle.</span></div>
+        <div class="tip-item"><span class="tip-icon">🏥</span><span>Seek urgent medical help if you notice dizziness, fainting, or confusion.</span></div>
+      </div>
+    </div>
+
+  </div><!-- /resultSection -->
+</main>
+
+<footer>
+  <p><strong>Heat Stress Index Prediction Tool</strong> &nbsp;|&nbsp; Using the Rothfusz regression equation (NOAA) &nbsp;|&nbsp; &copy; 2025. All rights reserved.</p>
+  <p style="margin-top:.4rem;font-size:.75rem;">⚠️ This tool is for informational purposes only and does not replace professional medical advice.</p>
+</footer>
+
+<script>
+/* ─────────────── Theme ─────────────── */
+function toggleTheme(){
+  const body=document.body;
+  const isDark=body.getAttribute('data-theme')==='dark';
+  body.setAttribute('data-theme', isDark?'light':'dark');
+  document.getElementById('themeBtn').textContent=isDark?'🌑':'🌙';
+}
+
+/* ─────────────── Popup ─────────────── */
+let popupTimer=null;
+function showPopup(msg,icon='⚠️'){
+  const el=document.getElementById('popupAlert');
+  document.getElementById('popupText').textContent=msg;
+  document.getElementById('popupIcon').textContent=icon;
+  el.classList.add('show');
+  clearTimeout(popupTimer);
+  popupTimer=setTimeout(()=>el.classList.remove('show'),4000);
+}
+
+/* ─────────────── Validation ─────────────── */
+function validateInputs(){
+  const t=parseFloat(document.getElementById('tempInput').value);
+  const h=parseFloat(document.getElementById('humInput').value);
+  const tEl=document.getElementById('tempInput');
+  const hEl=document.getElementById('humInput');
+  const tw=document.getElementById('tempWarn');
+  const hw=document.getElementById('humWarn');
+  let valid=true;
+
+  tw.className='field-warn'; tw.textContent='';
+  hw.className='field-warn'; hw.textContent='';
+
+  const tEmpty=document.getElementById('tempInput').value==='';
+  const hEmpty=document.getElementById('humInput').value==='';
+
+  if(!tEmpty){
+    if(t<-20){
+      tw.textContent='⚠️ Temperature below -20 °C is out of range.';
+      tw.className='field-warn show error'; valid=false;
+      tEl.style.borderColor='#ef4444';
+    } else if(t>60){
+      tw.textContent='⚠️ Temperature above 60 °C is out of range.';
+      tw.className='field-warn show error'; valid=false;
+      tEl.style.borderColor='#ef4444';
+    } else {
+      tEl.style.borderColor='';
+    }
+  } else { tEl.style.borderColor=''; }
+
+  if(!hEmpty){
+    if(h<0){
+      hw.textContent='⚠️ Humidity cannot be below 0%.';
+      hw.className='field-warn show error'; valid=false;
+      hEl.style.borderColor='#ef4444';
+    } else if(h>100){
+      hw.textContent='⚠️ Humidity cannot exceed 100%.';
+      hw.className='field-warn show error'; valid=false;
+      hEl.style.borderColor='#ef4444';
+    } else {
+      hEl.style.borderColor='';
+    }
+  } else { hEl.style.borderColor=''; }
+
+  return valid;
+}
+
+/* ─────────────── Heat Index Formula (Rothfusz / NOAA) ─────────────── */
+function calcHeatIndex(T, RH){
+  // Steadman simple formula for HI < 80°F check; use full Rothfusz otherwise
+  // Convert C to F for calculation
+  const Tf = T * 9/5 + 32;
+  let HI;
+  // Simple first pass
+  const HIsimple = 0.5*(Tf + 61 + (Tf-68)*1.2 + RH*0.094);
+  if((HIsimple+Tf)/2 < 80){
+    HI = HIsimple;
+  } else {
+    // Full Rothfusz regression
+    HI = -42.379
+      + 2.04901523*Tf
+      + 10.14333127*RH
+      - 0.22475541*Tf*RH
+      - 0.00683783*Tf*Tf
+      - 0.05481717*RH*RH
+      + 0.00122874*Tf*Tf*RH
+      + 0.00085282*Tf*RH*RH
+      - 0.00000199*Tf*Tf*RH*RH;
+    // Adjustments
+    if(RH<13 && Tf>=80 && Tf<=112)
+      HI -= ((13-RH)/4)*Math.sqrt((17-Math.abs(Tf-95))/17);
+    if(RH>85 && Tf>=80 && Tf<=87)
+      HI += ((RH-85)/10)*((87-Tf)/5);
+  }
+  // Convert back to Celsius
+  return (HI-32)*5/9;
+}
+
+/* ─────────────── Risk category ─────────────── */
+function getCategory(hi){
+  if(hi<27) return {
+    name:'Safe',color:'#22c55e',bg:'rgba(34,197,94,.15)',border:'#22c55e',
+    icon:'😊',pct:10,
+    warning:'Conditions are currently safe. Continue normal activities but stay hydrated and monitor for any changes.',
+    actions:[
+      'Maintain regular hydration — at least 8 glasses of water per day.',
+      'Enjoy outdoor activities while remaining sun-smart.',
+      'Monitor weather forecasts for any sudden rises in temperature.',
+      'Keep sunscreen handy if spending extended time outdoors.'
+    ]
+  };
+  if(hi<32) return {
+    name:'Caution',color:'#facc15',bg:'rgba(250,204,21,.15)',border:'#facc15',
+    icon:'⚠️',pct:30,
+    warning:'Fatigue is possible with prolonged exposure and physical activity. Stay hydrated and take regular breaks in cooler areas.',
+    actions:[
+      'Increase water intake to at least 500 ml per hour during activity.',
+      'Schedule strenuous work or exercise for early morning or evening.',
+      'Wear breathable, light-coloured clothing outdoors.',
+      'Check on vulnerable individuals — elderly, children, and those with chronic conditions.',
+      'Use fans or air conditioning when indoors.'
+    ]
+  };
+  if(hi<41) return {
+    name:'Extreme Caution',color:'#f97316',bg:'rgba(249,115,22,.15)',border:'#f97316',
+    icon:'🔥',pct:55,
+    warning:'Heat cramps and heat exhaustion are possible with prolonged outdoor activity. Limit strenuous activities and take frequent breaks.',
+    actions:[
+      'Drink 250 ml of water every 20 minutes — avoid caffeinated or alcoholic drinks.',
+      'Immediately move indoors or to shade if feeling dizzy or exhausted.',
+      'Wear wide-brimmed hats and UV-protective clothing outdoors.',
+      'Never leave children or pets in parked vehicles — temperatures rise rapidly.',
+      'Apply cool, damp cloths to wrists, neck, and forehead for relief.',
+      'Reschedule heavy outdoor tasks to cooler parts of the day.'
+    ]
+  };
+  if(hi<54) return {
+    name:'Danger',color:'#ef4444',bg:'rgba(239,68,68,.15)',border:'#ef4444',
+    icon:'🚨',pct:78,
+    warning:'Heat cramps, heat exhaustion, and heatstroke are likely with continued exposure. Avoid outdoor exertion and seek air-conditioned environments immediately.',
+    actions:[
+      'Stay indoors in air-conditioned spaces — this is not optional.',
+      'Call emergency services immediately if someone shows signs of heat stroke (confusion, no sweating, high pulse).',
+      'Wet the skin and fan the body to assist cooling.',
+      'Administer cool water or oral rehydration salts — not ice-cold drinks.',
+      'Check on neighbours, the elderly, and those without cooling access.',
+      'Hospitals and community centres may serve as cooling shelters.',
+      'Postpone all non-essential outdoor activities until conditions improve.'
+    ]
+  };
+  return {
+    name:'Extreme Danger',color:'#7c3aed',bg:'rgba(124,58,237,.15)',border:'#7c3aed',
+    icon:'☠️',pct:100,
+    warning:'Heat stroke is imminent and potentially fatal. Evacuate to a cool environment immediately. This is a life-threatening emergency.',
+    actions:[
+      '🚑 Call emergency services (112 / 999 / 911) immediately.',
+      'Move the affected person to the coolest available environment urgently.',
+      'Apply ice packs to neck, armpits, and groin to lower body temperature.',
+      'Do NOT give fluids to an unconscious person.',
+      'All outdoor activities MUST be suspended — no exceptions.',
+      'Coordinate with local authorities for heat emergency response.',
+      'Monitor for signs of organ failure: confusion, seizures, unconsciousness.',
+      'Ensure vulnerable populations have access to cooling centres.'
+    ]
+  };
+}
+
+/* ─────────────── Main calculate ─────────────── */
+function calculate(){
+  if(!validateInputs()){
+    showPopup('Please fix the invalid inputs before calculating.','🚫');
+    return;
+  }
+  const tVal=document.getElementById('tempInput').value;
+  const hVal=document.getElementById('humInput').value;
+  if(tVal===''||hVal===''){
+    showPopup('Please enter both temperature and humidity values.','ℹ️');
+    return;
+  }
+
+  const T=parseFloat(tVal);
+  const H=parseFloat(hVal);
+
+  document.getElementById('resultSection').classList.remove('show');
+  const overlay=document.getElementById('loadingOverlay');
+  overlay.classList.add('show');
+
+  setTimeout(()=>{
+    overlay.classList.remove('show');
+    displayResults(T,H);
+  },950);
+}
+
+function displayResults(T,H){
+  const hi=calcHeatIndex(T,H);
+  const cat=getCategory(hi);
+
+  /* Heat index display */
+  document.getElementById('hiValue').textContent=hi.toFixed(1)+'°C';
+  document.getElementById('hiIcon').textContent=cat.icon;
+  document.getElementById('hiCategory').textContent=cat.name;
+  document.getElementById('hiCategory').style.color=cat.color;
+
+  const disp=document.getElementById('hiDisplay');
+  disp.style.background=cat.bg;
+  disp.style.border='1.5px solid '+cat.border;
+
+  /* Live dot */
+  document.getElementById('liveDot').style.color=cat.color;
+
+  /* Progress bar */
+  const fill=document.getElementById('progressFill');
+  fill.style.background=`linear-gradient(90deg,#22c55e,#facc15,#f97316,#ef4444,#7c3aed)`;
+  setTimeout(()=>{ fill.style.width=cat.pct+'%'; },80);
+  document.getElementById('progressPct').textContent=cat.pct+'%';
+
+  /* Info chips */
+  document.getElementById('chipTemp').textContent=T.toFixed(1)+'°C';
+  document.getElementById('chipHum').textContent=H.toFixed(0)+'%';
+  document.getElementById('chipHI').textContent=hi.toFixed(1)+'°C';
+  document.getElementById('chipCat').innerHTML=`<span style="color:${cat.color}">${cat.name}</span>`;
+
+  /* Special alert cards */
+  document.getElementById('coldCard').classList.toggle('show',T<5);
+  document.getElementById('heatStrokeCard').classList.toggle('show',T>45);
+
+  /* Health warning */
+  const hw=document.getElementById('healthWarning');
+  hw.style.background=cat.bg;
+  hw.style.borderColor=cat.border;
+  document.getElementById('hwTitle').innerHTML=`${cat.icon} ${cat.name} Level`;
+  document.getElementById('hwTitle').style.color=cat.color;
+  document.getElementById('hwBody').textContent=cat.warning;
+
+  /* Recommended actions */
+  const al=document.getElementById('actionList');
+  al.innerHTML=cat.actions.map((a,i)=>
+    `<li><span class="action-num">${i+1}</span><span>${a}</span></li>`
+  ).join('');
+
+  document.getElementById('resultSection').classList.add('show');
+  document.getElementById('resultSection').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+/* ─────────────── Reset ─────────────── */
+function resetAll(){
+  document.getElementById('tempInput').value='';
+  document.getElementById('humInput').value='';
+  document.getElementById('tempInput').style.borderColor='';
+  document.getElementById('humInput').style.borderColor='';
+  ['tempWarn','humWarn'].forEach(id=>{
+    const el=document.getElementById(id);
+    el.className='field-warn'; el.textContent='';
+  });
+  document.getElementById('resultSection').classList.remove('show');
+  document.getElementById('progressFill').style.width='0%';
+  document.getElementById('coldCard').classList.remove('show');
+  document.getElementById('heatStrokeCard').classList.remove('show');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+/* ─────────────── Enter key support ─────────────── */
+document.addEventListener('keydown',e=>{ if(e.key==='Enter') calculate(); });
+</script>
+</body>
+</html>
